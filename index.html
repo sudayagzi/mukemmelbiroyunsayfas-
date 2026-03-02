@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CodeLand Oyun Portalı</title>
+    <style>
+        :root { --p-color: #6366f1; --s-color: #f43f5e; --bg: #0f172a; --card: #1e293b; }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; font-family: 'Outfit', sans-serif; }
+        body { margin: 0; background: var(--bg); color: white; display: flex; flex-direction: column; align-items: center; min-height: 100vh; overflow-x: hidden; }
+
+        /* Üst Panel */
+        .header { width: 100%; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; background: rgba(30, 41, 59, 0.9); position: sticky; top: 0; z-index: 1000; border-bottom: 2px solid var(--p-color); }
+        .brand { font-size: 1.6rem; font-weight: 900; color: #818cf8; text-shadow: 0 0 10px rgba(129, 140, 248, 0.5); }
+        .score-box { background: #334155; padding: 5px 12px; border-radius: 15px; font-size: 0.9rem; }
+
+        /* Konteynırlar */
+        .container { width: 95%; max-width: 500px; margin-top: 20px; display: none; }
+        .active { display: block; animation: fadeIn 0.3s; }
+
+        /* Menü Kartları */
+        .game-card { background: var(--card); border-radius: 20px; padding: 20px; margin-bottom: 15px; cursor: pointer; text-align: center; border: 1px solid #334155; transition: 0.3s; }
+        .game-card:hover { border-color: var(--p-color); transform: scale(1.02); }
+
+        /* Hafıza Oyunu */
+        .memory-grid { display: grid; gap: 8px; margin-top: 20px; }
+        .m-card { aspect-ratio: 1; background: var(--p-color); border-radius: 8px; cursor: pointer; transform-style: preserve-3d; transition: 0.4s; position: relative; }
+        .m-card.flipped { transform: rotateY(180deg); }
+        .m-front, .m-back { position: absolute; width: 100%; height: 100%; backface-visibility: hidden; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; }
+        .m-front { background: white; transform: rotateY(180deg); }
+
+        /* Yılan Oyunu */
+        #snake-canvas { background: #000; display: block; margin: 0 auto; border: 2px solid var(--p-color); border-radius: 10px; }
+
+        /* Butonlar */
+        .btn { background: var(--p-color); color: white; border: none; padding: 10px 20px; border-radius: 10px; font-weight: bold; cursor: pointer; }
+        .back-btn { background: #334155; margin-bottom: 10px; }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div class="brand">CodeLand</div>
+        <div class="score-box">Puan: <span id="total-score">0</span></div>
+    </div>
+
+    <div id="lobby" class="container active">
+        <div class="game-card" onclick="startMemory()"><h2>🧠 Hafıza Ustası</h2><p id="m-lvl-label">Bölüm: 1</p></div>
+        <div class="game-card" onclick="startMath()"><h2>⚡ Hızlı Matematik</h2><p>Zamana Karşı Yarış!</p></div>
+        <div class="game-card" onclick="startSnake()"><h2>🐍 Yılan Oyunu</h2><p>Elmaları Topla!</p></div>
+    </div>
+
+    <div id="memory-game" class="container">
+        <button class="btn back-btn" onclick="goHome()">← Menü</button>
+        <h3 id="m-header">Bölüm: 1</h3>
+        <div id="m-grid" class="memory-grid"></div>
+    </div>
+
+    <div id="math-game" class="container">
+        <button class="btn back-btn" onclick="goHome()">← Menü</button>
+        <div class="game-card">
+            <h2 id="math-timer">30s</h2>
+            <h1 id="q-text">? + ?</h1>
+            <input type="number" id="math-ans" style="width:100px; font-size:2rem; text-align:center; border-radius:10px;">
+            <br><br>
+            <button class="btn" onclick="checkMathAns()">CEVAPLA</button>
+        </div>
+    </div>
+
+    <div id="snake-game" class="container">
+        <button class="btn back-btn" onclick="goHome()">← Menü</button>
+        <canvas id="snake-canvas" width="300" height="300"></canvas>
+        <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:10px; margin-top:20px; width:150px; margin-left:auto; margin-right:auto;">
+            <div></div><button class="btn" onclick="changeDir('UP')">▲</button><div></div>
+            <button class="btn" onclick="changeDir('LEFT')">◀</button><div></div><button class="btn" onclick="changeDir('RIGHT')">▶</button>
+            <div></div><button class="btn" onclick="changeDir('DOWN')">▼</button><div></div>
+        </div>
+    </div>
+
+    <script>
+        let totalPuan = 0;
+        function updateScore(p) { totalPuan += p; document.getElementById('total-score').innerText = totalPuan; }
+        function goHome() { 
+            document.querySelectorAll('.container').forEach(c => c.classList.remove('active')); 
+            document.getElementById('lobby').classList.add('active');
+            clearInterval(mathInt); clearInterval(snakeInt); 
+        }
+
+        // --- HAFIZA USTASI ---
+        let mLevel = 1, flipped = [];
+        function startMemory() { 
+            document.getElementById('lobby').classList.remove('active');
+            document.getElementById('memory-game').classList.add('active');
+            initMemory(); 
+        }
+        function initMemory() {
+            document.getElementById('m-header').innerText = "Bölüm: " + mLevel;
+            document.getElementById('m-lvl-label').innerText = "Bölüm: " + mLevel;
+            const grid = document.getElementById('m-grid');
+            grid.innerHTML = '';
+            let count = (mLevel < 5) ? (mLevel + 1) * 2 : 16;
+            grid.style.gridTemplateColumns = `repeat(${count > 8 ? 4 : 2}, 1fr)`;
+            let emojis = ["🦁","🐶","🚀","🍎","⚽","🎮","🍕","🎈"];
+            let gameSet = [];
+            for(let i=0; i<count/2; i++) { gameSet.push(emojis[i], emojis[i]); }
+            gameSet.sort(() => Math.random() - 0.5);
+            gameSet.forEach(e => {
+                const c = document.createElement('div');
+                c.className = 'm-card';
+                c.innerHTML = `<div class="m-front">${e}</div><div class="m-back">?</div>`;
+                c.onclick = function() {
+                    if(flipped.length < 2 && !this.classList.contains('flipped')) {
+                        this.classList.add('flipped'); flipped.push(this);
+                        if(flipped.length === 2) {
+                            setTimeout(() => {
+                                if(flipped[0].innerText === flipped[1].innerText) { updateScore(10); if(document.querySelectorAll('.flipped').length === count) { mLevel++; initMemory(); } }
+                                else { flipped.forEach(x => x.classList.remove('flipped')); }
+                                flipped = [];
+                            }, 500);
+                        }
+                    }
+                };
+                grid.appendChild(c);
+            });
+        }
+
+        // --- HIZLI MATEMATİK ---
+        let mathTime = 30, mathInt, curAns;
+        function startMath() {
+            document.getElementById('lobby').classList.remove('active');
+            document.getElementById('math-game').classList.add('active');
+            mathTime = 30; newMath();
+            mathInt = setInterval(() => { 
+                mathTime--; document.getElementById('math-timer').innerText = mathTime + "s";
+                if(mathTime <= 0) { clearInterval(mathInt); alert("Süre bitti!"); goHome(); }
+            }, 1000);
+        }
+        function newMath() {
+            let n1 = Math.floor(Math.random()*15), n2 = Math.floor(Math.random()*15);
+            curAns = n1 + n2; document.getElementById('q-text').innerText = `${n1} + ${n2} = ?`;
+            document.getElementById('math-ans').value = '';
+        }
+        function checkMathAns() { if(document.getElementById('math-ans').value == curAns) { updateScore(20); newMath(); } }
+
+        // --- YILAN OYUNU ---
+        let canvas = document.getElementById('snake-canvas'), ctx = canvas.getContext('2d');
+        let snake, food, dir, snakeInt;
+        function startSnake() {
+            document.getElementById('lobby').classList.remove('active');
+            document.getElementById('snake-game').classList.add('active');
+            snake = [{x:10, y:10}]; food = {x:5, y:5}; dir = 'RIGHT';
+            snakeInt = setInterval(drawSnake, 150);
+        }
+        function changeDir(d) { if(d=='UP' && dir!='DOWN') dir='UP'; if(d=='DOWN' && dir!='UP') dir='DOWN'; if(d=='LEFT' && dir!='RIGHT') dir='LEFT'; if(d=='RIGHT' && dir!='LEFT') dir='RIGHT'; }
+        function drawSnake() {
+            ctx.fillStyle = "black"; ctx.fillRect(0,0,300,300);
+            let head = {x: snake[0].x, y: snake[0].y};
+            if(dir=='UP') head.y--; if(dir=='DOWN') head.y++; if(dir=='LEFT') head.x--; if(dir=='RIGHT') head.x++;
+            if(head.x == food.x && head.y == food.y) { food = {x: Math.floor(Math.random()*15), y: Math.floor(Math.random()*15)}; updateScore(50); }
+            else { snake.pop(); }
+            if(head.x<0||head.x>=20||head.y<0||head.y>=20) { clearInterval(snakeInt); alert("Yandın!"); goHome(); return; }
+            snake.unshift(head);
+            ctx.fillStyle = "red"; ctx.fillRect(food.x*15, food.y*15, 14, 14);
+            ctx.fillStyle = "#6366f1"; snake.forEach(s => ctx.fillRect(s.x*15, s.y*15, 14, 14));
+        }
+    </script>
+</body>
+</html>
